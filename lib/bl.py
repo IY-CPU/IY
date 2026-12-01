@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
-# B影视 Spider —— WebHomeTV / OK影视 / 影视仓 / PickTV 兼容版
-# v3.0.2：DASH直链仅保留4K+1080P视轨，剔除720P及以下低画质轨道
+# B影视 Spider v3.0.3：搜索修复为 all/v2 聚合接口 + buvid3拼写修复
 import copy
 import html
 import json
@@ -23,7 +22,7 @@ API = "https://api.bilibili.com"
 UA = "vivo250"
 
 _DEFAULT_COOKIE = (
-    "SESSDATA=37ca1d36%2C1810638153%2C91d13%2Ab1CjBhe_k3rEaT8VeeNtqpFTopOfdFR0nPZyS9j-L_bHxsx1lVq6c9qkzNbWY9AHEcZm8SVkxHdllSYmswYWcxV3ZkQno4SEVodjBEWFIzLWVOVURmalJSOWRoaFhPSEt3OGFnYnNRaG1ycldqQVk1dFd1MHBkM1hnZ2xZTW5yOTZYZlIwcVZBdF9nIIEC;"
+    "SESSDATA=13f461ee%2C1811468174%2C508d7%2Ab1CjATNXl8rtj06cqUbz5Qfwg0okwYToxRdjgvNydfwPVurCvH4pP-SxkZcz9d1c-uTuYSVm14SldmRENxbC1ZWWFHLVY5LUtnY1Myc2lSZ3dJblJjcUlpOVZlTzBpeHRQVS1OZW5KdTRuNzE3U3JDMlNyMTFHeUV1blg2dW1IR1IzOHpkT2xFaTNnIIEC;"
 )
 
 
@@ -107,7 +106,7 @@ class _Http:
                 r = self.session.get(API + "/x/frontend/finger/spi", headers={"User-Agent": UA, "Referer": SITE + "/"}, timeout=8, verify=False)
                 if r.status_code == 200:
                     d = r.json().get("data", {})
-                    for name, val in [("bbuvid3", d.get("b_3", "")), ("buvid4", d.get("b_4", ""))]:
+                    for name, val in [("buvid3", d.get("b_3", "")), ("buvid4", d.get("b_4", ""))]:
                         if val:
                             self.cookie = re.sub(name + r"=[^;]*", name + "=" + val, self.cookie)
                             if name + "=" not in self.cookie:
@@ -165,7 +164,7 @@ class _Http:
 
 class Spider:
     name = "B影视"
-    version = "3.0.2"
+    version = "3.0.3"
     host = API
 
     _QUALITY_MAP = [
@@ -258,49 +257,34 @@ class Spider:
         filters = {
             "全部": [
                 {
-                    "key": "tid",
-                    "name": "分类",
+                    "key": "tid", "name": "分类",
                     "value": [
-                        {"n": "番剧", "v": "1"},
-                        {"n": "国创", "v": "4"},
-                        {"n": "电影", "v": "2"},
-                        {"n": "电视剧", "v": "5"},
-                        {"n": "记录片", "v": "3"},
-                        {"n": "综艺", "v": "7"},
+                        {"n": "番剧", "v": "1"}, {"n": "国创", "v": "4"},
+                        {"n": "电影", "v": "2"}, {"n": "电视剧", "v": "5"},
+                        {"n": "记录片", "v": "3"}, {"n": "综艺", "v": "7"},
                     ],
                 },
                 {
-                    "key": "order",
-                    "name": "排序",
+                    "key": "order", "name": "排序",
                     "value": [
-                        {"n": "播放数量", "v": "2"},
-                        {"n": "更新时间", "v": "0"},
-                        {"n": "最高评分", "v": "4"},
-                        {"n": "弹幕数量", "v": "1"},
-                        {"n": "追看人数", "v": "3"},
-                        {"n": "开播时间", "v": "5"},
+                        {"n": "播放数量", "v": "2"}, {"n": "更新时间", "v": "0"},
+                        {"n": "最高评分", "v": "4"}, {"n": "弹幕数量", "v": "1"},
+                        {"n": "追看人数", "v": "3"}, {"n": "开播时间", "v": "5"},
                         {"n": "上映时间", "v": "6"},
                     ],
                 },
                 {
-                    "key": "season_status",
-                    "name": "付费",
+                    "key": "season_status", "name": "付费",
                     "value": [
-                        {"n": "全部", "v": "-1"},
-                        {"n": "免费", "v": "1"},
-                        {"n": "付费", "v": "2%2C6"},
-                        {"n": "大会员", "v": "4%2C6"},
+                        {"n": "全部", "v": "-1"}, {"n": "免费", "v": "1"},
+                        {"n": "付费", "v": "2%2C6"}, {"n": "大会员", "v": "4%2C6"},
                     ],
                 },
             ],
             "时间表": [
                 {
-                    "key": "tid",
-                    "name": "分类",
-                    "value": [
-                        {"n": "番剧", "v": "1"},
-                        {"n": "国创", "v": "4"},
-                    ],
+                    "key": "tid", "name": "分类",
+                    "value": [{"n": "番剧", "v": "1"}, {"n": "国创", "v": "4"}],
                 },
             ],
         }
@@ -329,14 +313,10 @@ class Spider:
                 videos = self._get_rank2(tid, page)
                 return {"list": videos, "page": page, "pagecount": 1, "limit": 20, "total": len(videos)}
             elif tid == "全部":
-                tid_val = ext.get("tid", "1")
-                order = ext.get("order", "2")
-                season_status = ext.get("season_status", "-1")
-                videos = self._get_all(tid_val, page, order, season_status)
+                videos = self._get_all(ext.get("tid", "1"), page, ext.get("order", "2"), ext.get("season_status", "-1"))
                 return {"list": videos, "page": page, "pagecount": page + 1 if len(videos) >= 20 else page, "limit": 20, "total": 999999}
             elif tid == "时间表":
-                tid_val = ext.get("tid", "1")
-                videos = self._get_timeline(tid_val, page)
+                videos = self._get_timeline(ext.get("tid", "1"), page)
                 return {"list": videos, "page": page, "pagecount": 1, "limit": 50, "total": len(videos)}
             else:
                 return {"list": [], "page": page, "pagecount": 1, "limit": 20, "total": 0}
@@ -360,8 +340,7 @@ class Spider:
             stat = jo.get("stat", {})
             status = "弹幕: {}　点赞: {}　投币: {}　追番追剧: {}".format(
                 self._zh(stat.get("danmakus", 0)), self._zh(stat.get("likes", 0)),
-                self._zh(stat.get("coins", 0)), self._zh(stat.get("favorites", 0)),
-            )
+                self._zh(stat.get("coins", 0)), self._zh(stat.get("favorites", 0)))
             score = "评分: {}　{}".format(jo["rating"].get("score", ""), jo.get("subtitle", "")) if jo.get("rating") else "暂无评分　{}".format(jo.get("subtitle", ""))
             vod = {
                 "vod_id": id_val, "vod_name": title, "vod_pic": pic, "type_name": type_name,
@@ -452,6 +431,7 @@ class Spider:
             traceback.print_exc()
             return {"list": []}
 
+    # v3.0.3：搜索修复为 all/v2 聚合接口
     def searchContent(self, key, quick=False, pg="1"):
         try:
             page = max(1, int(pg))
@@ -461,28 +441,26 @@ class Spider:
         if not keys:
             return {"list": [], "page": page, "pagecount": page}
         v = []
-        for search_type in ["media_bangumi", "media_ft"]:
-            try:
-                params = {
-                    "keyword": key, "page": page, "page_size": 20,
-                    "platform": "pc", "search_type": search_type, "web_location": 1430654,
-                }
-                query = self._enc_wbi(params, keys)
-                url = self.host + "/x/web-interface/wbi/search/type?" + query
-                jo = self.http.get(url).json()
-                if jo.get("code") == 0 and jo.get("data", {}).get("result"):
-                    for vod in jo["data"]["result"]:
-                        title = re.sub(r"<[^>]+>", "", str(vod.get("title", ""))).strip()
-                        if "预告" in title:
-                            continue
-                        aid = str(vod.get("season_id", "")).strip()
-                        img = str(vod.get("cover", "")).strip()
-                        if img.startswith("//"):
-                            img = "https:" + img
-                        remark = str(vod.get("index_show", "")).strip()
-                        v.append({"vod_id": aid, "vod_name": title, "vod_pic": img, "vod_remarks": remark})
-            except Exception:
-                pass
+        try:
+            params = {"keyword": key, "page": page, "page_size": 20, "platform": "pc"}
+            query = self._enc_wbi(params, keys)
+            url = self.host + "/x/web-interface/wbi/search/all/v2?" + query
+            jo = self.http.get(url).json()
+            if jo.get("code") == 0 and jo.get("data", {}).get("result"):
+                for cat in jo["data"]["result"]:
+                    if cat.get("result_type") in ("media_bangumi", "media_ft"):
+                        for vod in (cat.get("data") or []):
+                            title = re.sub(r"<[^>]+>", "", str(vod.get("title", ""))).strip()
+                            if "预告" in title:
+                                continue
+                            aid = str(vod.get("season_id", "")).strip()
+                            img = str(vod.get("cover", "")).strip()
+                            if img.startswith("//"):
+                                img = "https:" + img
+                            remark = str(vod.get("index_show", "")).strip()
+                            v.append({"vod_id": aid, "vod_name": title, "vod_pic": img, "vod_remarks": remark})
+        except Exception:
+            pass
         return {"list": self._dedupe(v), "page": page, "pagecount": page + 1 if len(v) >= 20 else page}
 
     def playerContent(self, flag, ids, vipFlags=None):
@@ -527,13 +505,11 @@ class Spider:
                 videos = dash.get("video", [])
                 audios = dash.get("audio", [])
 
-                # ========== DASH直链：仅4K+1080P视轨 + 全音频 ==========
                 if flag == "DASH直链" and videos and audios:
                     fixed_result = copy.deepcopy(result)
                     fixed_videos = fixed_result.get("dash", {}).get("video", [])
                     fixed_audios = fixed_result.get("dash", {}).get("audio", [])
 
-                    # 全轨道mCDN修复
                     non_mcdn = [v for v in fixed_videos if not any("mcdn" in str(u) for u in ([v.get("baseUrl", "")] + (v.get("backupUrl", []) or [])))]
                     if non_mcdn:
                         fixed = self._fix_mcdn_urls(non_mcdn, fixed_videos, fixed_audios)
@@ -544,13 +520,11 @@ class Spider:
                                         fixed_videos[i] = fv
                                         break
 
-                    # 仅保留 4K(120) + 1080P(80)，彻底剔除720P及以下
                     videos_sorted = self._sort_video_tracks(fixed_videos)
                     video_4k = [v for v in videos_sorted if v.get("id") == 120]
                     video_1080 = [v for v in videos_sorted if v.get("id") == 80]
                     selected_videos = video_4k + video_1080
 
-                    # 全部音频轨道
                     audios_sorted = sorted(fixed_audios, key=lambda x: x.get("id", 0), reverse=True)
 
                     if selected_videos and audios_sorted:
@@ -628,7 +602,6 @@ class Spider:
                                 danmaku = "http://121.41.93.205/dm.php?url=" + urllib.parse.quote(raw, safe="")
                                 return {"parse": 0, "url": data_url, "header": {"User-Agent": UA, "Referer": SITE + "/", "Cookie": self.cookie}, "jx": 0, "danmaku": danmaku}
 
-                        # MPD超长 fallback：最佳单轨道（仍只取4K/1080P中的最高）
                         best_video = selected_videos[0]
                         best_audio = audios_sorted[0]
                         v_url = self._pick_url_for_mpd(best_video)
@@ -645,7 +618,6 @@ class Spider:
                             danmaku = "http://121.41.93.205/dm.php?url=" + urllib.parse.quote(raw, safe="")
                             return {"parse": 0, "url": v_url + "#" + a_url, "header": {"User-Agent": UA, "Referer": SITE + "/", "Cookie": self.cookie}, "jx": 0, "danmaku": danmaku}
 
-                # ========== 画质分组MPD ==========
                 target_ids = self._QUALITY_FLAG_MAP.get(flag)
                 if target_ids and videos and audios:
                     mpd = self._generate_mpd(result, target_ids=target_ids)
@@ -878,7 +850,6 @@ class Spider:
                 cid = str(params.get("cid", ""))
                 eid = str(params.get("eid", ""))
                 bvid = str(params.get("bvid", ""))
-
                 if bvid and bvid != "0":
                     api_url = "{}/x/player/playurl?bvid={}&cid={}&qn=127&fnver=0&fnval=4048&fourk=1".format(API, bvid, cid)
                 elif aid and aid != "0":
@@ -887,7 +858,6 @@ class Spider:
                     api_url = "{}/pgc/player/web/playurl?cid={}&qn=127&fnver=0&fnval=4048&fourk=1&ep_id={}".format(API, cid, eid)
                 else:
                     api_url = "{}/x/player/playurl?cid={}&qn=127&fnver=0&fnval=4048&fourk=1".format(API, cid)
-
                 data = self.http.get(api_url, timeout=10).json()
                 if data.get("code") == 0:
                     result = data.get("result", {}) or data.get("data", {})
